@@ -1,7 +1,26 @@
-import { db } from "@/lib/firebase";
-import { collection, addDoc, getDocs, updateDoc, doc, query, orderBy, serverTimestamp, getDoc, where, deleteDoc } from "firebase/firestore";
+import { db, auth } from "@/lib/firebase";
+import { collection, addDoc, getDocs, updateDoc, doc, query, orderBy, serverTimestamp, getDoc, where, deleteDoc, onSnapshot } from "firebase/firestore";
+import { getStorage, ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 
 const COLLECTION_NAME = "videos";
+
+export function subscribeToVideos(userId, callback) {
+    if (!userId) return () => { };
+
+    const q = query(
+        collection(db, COLLECTION_NAME),
+        where("userId", "==", userId),
+        orderBy("createdAt", "desc")
+    );
+
+    return onSnapshot(q, (snapshot) => {
+        const videos = snapshot.docs.map(doc => ({
+            id: doc.id,
+            ...doc.data()
+        }));
+        callback(videos);
+    });
+}
 
 export async function getVideos(userId) {
     try {
@@ -31,11 +50,11 @@ export async function addVideo(video, userId) {
         const newVideo = {
             ...video,
             userId,
-            createdAt: Date.now(),
-            status: 'processing',
-            views: '0',
-            duration: '--:--',
-            thumbnail: 'bg-gradient-to-br from-primary/20 to-secondary',
+            createdAt: serverTimestamp(),
+            status: video.status || 'processing', // Use provided status or default
+            views: 0,
+            duration: video.duration || '--:--',
+            thumbnail: video.thumbnail || 'bg-gradient-to-br from-primary/20 to-secondary',
             shorts: []
         };
 
@@ -45,6 +64,26 @@ export async function addVideo(video, userId) {
         console.error("Error adding video:", error);
         throw error;
     }
+}
+
+export async function uploadVideoFile(file, userId, onProgress) {
+    const storage = getStorage();
+    const storageRef = ref(storage, `users/${userId}/videos/${Date.now()}_${file.name}`);
+    const uploadTask = uploadBytesResumable(storageRef, file);
+
+    return new Promise((resolve, reject) => {
+        uploadTask.on('state_changed',
+            (snapshot) => {
+                const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
+                if (onProgress) onProgress(progress);
+            },
+            (error) => reject(error),
+            async () => {
+                const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
+                resolve(downloadURL);
+            }
+        );
+    });
 }
 
 export async function addShorts(videoId, shorts) {
@@ -99,4 +138,15 @@ export async function deleteVideo(videoId) {
         console.error("Error deleting video:", error);
         throw error;
     }
+}
+
+export function subscribeToVideo(videoId, callback) {
+    const videoRef = doc(db, COLLECTION_NAME, videoId);
+    return onSnapshot(videoRef, (doc) => {
+        if (doc.exists()) {
+            callback({ id: doc.id, ...doc.data() });
+        } else {
+            callback(null);
+        }
+    });
 }

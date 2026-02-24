@@ -7,7 +7,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Upload, FileVideo, CheckCircle, Loader2, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
-import { addVideo, addShorts } from "@/lib/storage";
+import { addVideo, uploadVideoFile } from "@/lib/storage";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "@/lib/firebase";
@@ -72,72 +72,58 @@ export default function UploadPage() {
 
   const handleUpload = async (fileData) => {
     setStatus("uploading");
-    let p = 0;
 
-    // Simulate upload progress
-    const interval = setInterval(() => {
-      p += 10;
-      setProgress(p);
-      if (p >= 100) {
-        clearInterval(interval);
-        startProcessing(fileData);
+    try {
+      let fileUrl = fileData.name; // For YouTube
+
+      if (fileData.type !== "youtube") {
+        fileUrl = await uploadVideoFile(fileData, user.uid, (p) => setProgress(p));
       }
-    }, 200);
+
+      await startProcessing(fileData, fileUrl);
+    } catch (error) {
+      console.error("Upload failed:", error);
+      setError("Upload failed. Please check your connection and try again.");
+      setStatus("idle");
+    }
   };
 
-  const startProcessing = async (fileData) => {
+  const startProcessing = async (fileData, fileUrl) => {
     setStatus("processing");
 
     try {
-      // 1. Create initial video record
+      // 1. Create initial video record with 'uploaded' status to trigger Cloud Function
       const newVideo = await addVideo({
         title: fileData.name || "New Project",
-        type: fileData.type === "youtube" ? "youtube" : "file",
-        originalUrl: fileData.type === "youtube" ? fileData.name : null
+        inputType: fileData.type === "youtube" ? "youtube" : "upload",
+        fileUrl: fileData.type !== "youtube" ? fileUrl : null,
+        originalUrl: fileData.type === "youtube" ? fileUrl : null,
+        status: "uploaded"
       }, user.uid);
+
       setVideoId(newVideo.id);
 
-      // Simulate steps visualization while API is called
+      // We don't need to call the API here anymore, the Cloud Function will handle it
+      // For the UI, we just wait for the status to change in the dashboard or redirect
+
+      // Simulate steps visualization while waiting for Cloud Function
       let stepIndex = 0;
       const stepInterval = setInterval(() => {
         stepIndex++;
-        if (stepIndex < steps.length) {
+        if (stepIndex < steps.length - 1) {
           setCurrentStep(stepIndex);
+        } else {
+          clearInterval(stepInterval);
         }
-      }, 1500); // Approximate time per step simulation
+      }, 3000);
 
-      // 2. Call Processing API
-      const response = await fetch("/api/process-video", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          videoId: newVideo.id,
-          videoTitle: newVideo.title,
-          videoDuration: 600 // Mock duration
-        })
-      });
-
-      const data = await response.json();
-
-      clearInterval(stepInterval);
-      setCurrentStep(steps.length - 1);
-
-      if (data.success) {
-        // 3. Save generated shorts
-        await addShorts(newVideo.id, data.shorts);
-
-        // Small delay to show "Rendering" completion
-        setTimeout(() => {
-          setStatus("complete");
-        }, 1000);
-      } else {
-        console.error("Processing failed:", data.error);
-        setStatus("idle");
-        alert("Processing failed. Please try again.");
-      }
+      // Redirect to dashboard where real-time updates happen
+      setTimeout(() => {
+        router.push("/dashboard");
+      }, 2000);
 
     } catch (error) {
-      console.error("Upload/Processing failed", error);
+      console.error("Processing trigger failed", error);
       setStatus("idle");
     }
   };
@@ -300,7 +286,7 @@ export default function UploadPage() {
               </motion.div>
 
               <h2 className="text-3xl font-bold mb-4">Magic Complete!</h2>
-              <p className="text-gray-400 mb-8 max-w-md">Your video has been successfully converted into 5 viral shorts.</p>
+              <p className="text-gray-400 mb-8 max-w-md">Your video has been successfully converted into 2 targeted viral clips.</p>
 
               <div className="flex gap-4">
                 <Link href={`/dashboard/video/${videoId}`}>

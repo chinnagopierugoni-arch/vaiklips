@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, use } from "react";
-import { getVideo, updateShorts } from "@/lib/storage";
+import { updateShorts, subscribeToVideo } from "@/lib/storage";
 import Navbar from "@/components/shared/Navbar";
 import { Loader2, Play, Download, Share2, Trash2, Edit2, Check, X, ArrowLeft } from "lucide-react";
 import Button from "@/components/ui/Button";
@@ -27,17 +27,11 @@ export default function VideoDetailsPage({ params }) {
     };
 
     useEffect(() => {
-        const fetchVideo = async () => {
-            try {
-                const data = await getVideo(id);
-                setVideo(data);
-            } catch (error) {
-                console.error("Failed to fetch video", error);
-            } finally {
-                setLoading(false);
-            }
-        };
-        fetchVideo();
+        const unsubscribe = subscribeToVideo(id, (data) => {
+            setVideo(data);
+            setLoading(false);
+        });
+        return () => unsubscribe();
     }, [id]);
 
     const handleDeleteShort = async (shortId) => {
@@ -85,7 +79,8 @@ export default function VideoDetailsPage({ params }) {
     };
 
     const handleDownload = (short) => {
-        const videoUrl = video.originalUrl || '/placeholder-short.mp4';
+        const videoUrl = short.clipUrl || video.fileUrl || video.originalUrl;
+        if (!videoUrl) return;
         const link = document.createElement('a');
         link.href = videoUrl;
         link.download = `${short.title || 'short'}.mp4`;
@@ -150,10 +145,11 @@ export default function VideoDetailsPage({ params }) {
                                     className="aspect-[9/16] bg-black/40 rounded-xl mb-4 relative overflow-hidden cursor-pointer group-inner"
                                     onClick={() => setSelectedShort({
                                         ...short,
-                                        type: video.type,
+                                        type: video.inputType || video.type,
                                         originalUrl: video.originalUrl,
-                                        videoSrc: video.originalUrl || '/placeholder-short.mp4',
-                                        youtubeId: video.type === 'youtube' ? getYoutubeId(video.originalUrl) : null
+                                        fileUrl: video.fileUrl,
+                                        videoSrc: short.clipUrl || video.fileUrl || video.originalUrl,
+                                        youtubeId: (video.inputType === 'youtube' || video.type === 'youtube') ? getYoutubeId(video.originalUrl) : null
                                     })}
                                 >
                                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent opacity-60" />

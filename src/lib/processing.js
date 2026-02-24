@@ -25,17 +25,45 @@ function generateMockTranscript(title) {
 }
 
 function generateMockShorts(title, totalDuration) {
-    const count = 5;
+    // Requirements: Exactly 2 clips, max 30 seconds each
+    const count = 2;
     const shorts = [];
 
+    // Simulated ML Model Logic:
+    // Instead of random intervals, we simulate finding the 'best' moments
+    // For a demo, we'll pick two segments: 
+    // 1. An intro/hook (usually around 10-20% of the video)
+    // 2. A climax/summary (usually around 70-80% of the video)
+
+    const possibleSegments = [
+        {
+            targetStart: totalDuration * 0.15,
+            label: "Action Hook",
+            engagementScore: 0.95
+        },
+        {
+            targetStart: totalDuration * 0.75,
+            label: "Key Insight",
+            engagementScore: 0.98
+        }
+    ];
+
     for (let i = 0; i < count; i++) {
-        const start = Math.floor(Math.random() * (totalDuration - 60));
-        const duration = 15 + Math.floor(Math.random() * 15); // 15-30 seconds
+        const segment = possibleSegments[i];
+
+        // Ensure starting point is valid and clip doesn't exceed bounds
+        let start = Math.floor(segment.targetStart);
+        if (start + 30 > totalDuration) {
+            start = Math.max(0, totalDuration - 30);
+        }
+
+        // Duration: random between 20-30 seconds (per user request: "max time is 30 seconds only")
+        const duration = 20 + Math.floor(Math.random() * 11);
 
         shorts.push({
             id: `short_${Date.now()}_${i}`,
-            title: `${title} - Highlight ${i + 1}`,
-            description: "Auto-generated viral clip",
+            title: `${title} - ${segment.label}`,
+            description: `Auto-generated viral clip using ML splitting (Engagement: ${segment.engagementScore})`,
             startTime: start,
             endTime: start + duration,
             duration: duration,

@@ -7,7 +7,7 @@ import { motion } from "framer-motion";
 import { Play, Download, Share2, MoreVertical, Plus, Loader2, Trash2 } from "lucide-react";
 import Link from "next/link";
 import VideoPlayerModal from "@/components/ui/VideoPlayerModal";
-import { getVideos } from "@/lib/storage";
+import { subscribeToVideos } from "@/lib/storage";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "@/lib/firebase";
@@ -32,22 +32,12 @@ export default function DashboardPage() {
     useEffect(() => {
         if (!user) return;
 
-        const fetchVideos = async () => {
-            try {
-                const data = await getVideos(user.uid);
-                setVideos(data);
-            } catch (error) {
-                console.error("Failed to fetch videos", error);
-            } finally {
-                setLoading(false);
-            }
-        };
+        const unsubscribe = subscribeToVideos(user.uid, (data) => {
+            setVideos(data);
+            setLoading(false);
+        });
 
-        fetchVideos();
-
-        // Poll for updates every 5 seconds
-        const interval = setInterval(fetchVideos, 5000);
-        return () => clearInterval(interval);
+        return () => unsubscribe();
     }, [user]);
 
     const handleDeleteVideo = async (e, videoId) => {
